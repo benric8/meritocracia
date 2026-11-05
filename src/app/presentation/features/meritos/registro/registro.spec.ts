@@ -10,7 +10,9 @@ import { ObtenerFechaValoracionVigenteUseCase } from '../../../../application/us
 import { ObtenerFichaUseCase } from '../../../../application/use-cases/meritos/obtener-ficha.use-case';
 import { ResolverFichaDelCicloUseCase } from '../../../../application/use-cases/meritos/resolver-ficha-del-ciclo.use-case';
 import { ALERTAS_PORT } from '../../../../domain/ports/alertas.port';
+import { FICHA_PORT } from '../../../../domain/ports/ficha.port';
 import { RubrosMaestroStore } from '../../../../infrastructure/stores/rubros-maestro.store';
+import { FichaRegistroStore } from './ficha-registro.store';
 import { Registro } from './registro';
 
 const DNI = '45871293';
@@ -92,6 +94,8 @@ describe('Registro', () => {
           useValue: { ejecutar: () => of({ exito: false, mensaje: 'mock' }) },
         },
         { provide: ObtenerFichaUseCase, useValue: { ejecutar: obtenerFicha } },
+        // El store de la ficha crea sus casos de uso; aquí no se llega a usarlos.
+        { provide: FICHA_PORT, useValue: {} },
         {
           provide: RubrosMaestroStore,
           useValue: {
@@ -175,6 +179,46 @@ describe('Registro', () => {
       expect(interno().modoAccionCabecera()).toBe('ACTUALIZAR');
       expect(interno().fichaId()).toBe('40');
       expect(alertaError).toHaveBeenCalledWith('Ficha encontrada', expect.anything());
+    });
+
+    it('EDITABLE con detalle: entrega la ficha al store y lo limpia al cambiar el DNI', () => {
+      resolver.mockReturnValue(of({ exito: true, resultado: { tipo: 'EDITABLE', fichaId: '40' } }));
+      obtenerFicha.mockReturnValue(
+        of({
+          exito: true,
+          ficha: {
+            id: '40',
+            estado: 'BORRADOR',
+            nivelId: '3',
+            fechaValoracionId: 'fv-test',
+            fechaValoracionSnapshot: '2026-12-31',
+            puntajeTotal: 37.5,
+            puntajeRubroE: 0,
+            datosPersonales: {
+              dni: DNI,
+              nombreCompleto: 'PEREZ LOPEZ JUAN',
+              foto: '',
+              fechaNacimiento: '1980-06-20',
+              sexo: 'M',
+              edad: 46,
+            },
+          },
+        })
+      );
+      const store = fixture.debugElement.injector.get(FichaRegistroStore);
+
+      buscar();
+
+      expect(interno().modoAccionCabecera()).toBe('ACTUALIZAR');
+      expect(store.fichaId()).toBe('40');
+      expect(store.puntajeTotal()).toBe(37.5);
+
+      const input = document.createElement('input');
+      input.value = '12345678';
+      interno().onDniInput({ target: input } as unknown as Event);
+
+      expect(store.fichaId()).toBeNull();
+      expect(store.puntajeTotal()).toBe(0);
     });
 
     it('BLOQUEADA sin detalle: modo bloqueado', () => {

@@ -24,6 +24,7 @@ import {
 import { RubroMaestro } from '../../../../../../domain/models/rubro-maestro.model';
 import { ALERTAS_PORT } from '../../../../../../domain/ports/alertas.port';
 import { RubrosMaestroStore } from '../../../../../../infrastructure/stores/rubros-maestro.store';
+import { FichaRegistroStore } from '../../ficha-registro.store';
 import { RubrosPanel } from './rubros-panel';
 
 /**
@@ -98,9 +99,36 @@ interface PanelInterno {
   mensajeCargaRubro(rubro: RubroMaestro): string;
 }
 
-describe('RubrosPanel', () => {
+/** Ficha con todos los rubros vacíos, más lo indicado. */
+function ficha(cambios: Partial<Record<keyof FichaValoracion, unknown>> = {}): FichaValoracion {
+  return {
+    id: 'f1',
+    nivelId: '3',
+    estado: 'BORRADOR',
+    puntajeTotal: 0,
+    puntajeRubroE: 0,
+    rubroAntiguedad: null,
+    rubroGradosTitulos: null,
+    rubroAmag: null,
+    rubroIdioma: null,
+    rubroPublicacionJuridica: null,
+    rubroDistincion: null,
+    rubroDocencia: null,
+    rubroDemerito: null,
+    rubroEstudiosPosgrado: null,
+    rubroPasantias: null,
+    rubroCursosEspecializacion: null,
+    rubroCertamenesAcademicos: null,
+    rubroAsistenciasEventos: null,
+    rubroOfimatica: null,
+    ...cambios,
+  } as unknown as FichaValoracion;
+}
+
+describe('RubrosPanel + FichaRegistroStore', () => {
   let fixture: ComponentFixture<RubrosPanel>;
   let panel: PanelInterno;
+  let store: FichaRegistroStore;
   let casos: Record<Codigo, Fn>;
   let obtenerPuntajes: Fn;
   let alertaError: Fn;
@@ -116,6 +144,7 @@ describe('RubrosPanel', () => {
     await TestBed.configureTestingModule({
       imports: [RubrosPanel],
       providers: [
+        FichaRegistroStore,
         ...CODIGOS.map((codigo) => ({
           provide: CASOS[codigo],
           useValue: { ejecutar: (id: string) => casos[codigo](id) },
@@ -143,8 +172,8 @@ describe('RubrosPanel', () => {
 
     fixture = TestBed.createComponent(RubrosPanel);
     panel = fixture.componentInstance as unknown as PanelInterno;
-    fixture.componentRef.setInput('fichaId', 'f1');
-    fixture.componentRef.setInput('nivelId', '3');
+    store = TestBed.inject(FichaRegistroStore);
+    store.cargarFicha(ficha());
     fixture.detectChanges();
   });
 
@@ -173,8 +202,7 @@ describe('RubrosPanel', () => {
     });
 
     it('sin ficha no carga nada', () => {
-      fixture.componentRef.setInput('fichaId', null);
-      fixture.detectChanges();
+      store.limpiar();
 
       panel.onRubroAbierto(maestro('C'));
       panel.onRubroAbierto(maestro('E', true));
@@ -239,85 +267,126 @@ describe('RubrosPanel', () => {
       expect(alertaError).toHaveBeenCalledWith('No se pudo cargar el subrubro E3', expect.anything());
     });
 
-    it('emite el rubro cargado hacia el registro', () => {
-      const emitidos: unknown[] = [];
-      fixture.componentInstance.rubroIdiomaCargado.subscribe((r) => emitidos.push(r));
+    it('el detalle cargado queda disponible para el rubro', () => {
+      const idioma = rubroCon('F', 6);
+      casos.F.mockReturnValue(of({ exito: true, rubro: idioma }));
 
       panel.onRubroAbierto(maestro('F'));
 
-      expect(emitidos).toHaveLength(1);
+      expect(store.datos('F')).toBe(idioma);
     });
   });
 
   describe('puntajes', () => {
-    it('A siempre es 0 y E muestra el puntaje oficial recibido', () => {
-      fixture.componentRef.setInput('puntajeRubroE', 12.5);
-      fixture.detectChanges();
+    it('A siempre es 0 y E muestra el puntaje oficial de la ficha', () => {
+      store.cargarFicha(ficha({ puntajeRubroE: 12.5 }));
 
       expect(panel.puntajeRubro('A')).toBe(0);
       expect(panel.puntajeRubro('E')).toBe(12.5);
       expect(panel.puntajeRubro('Z')).toBe(0);
     });
 
-    it('toma el puntaje inicial de lo que entrega el registro', () => {
-      fixture.componentRef.setInput('rubroIdioma', rubroCon('F', 3));
-      fixture.componentRef.setInput('rubroAntiguedad', rubroCon('B', 9));
-      fixture.detectChanges();
+    it('toma el detalle y el puntaje inicial de la ficha', () => {
+      store.cargarFicha(
+        ficha({ rubroIdioma: rubroCon('F', 3), rubroAntiguedad: rubroCon('B', 9), puntajeTotal: 40 })
+      );
 
       expect(panel.puntajeRubro('F')).toBe(3);
       expect(panel.puntajeRubro('B')).toBe(9);
+      expect(store.puntajeTotal()).toBe(40);
     });
 
-    it('una vez cargado, el dato del registro no pisa lo cargado', () => {
+    it('al volver a cargar la misma ficha, no pisa lo ya cargado del API', () => {
       casos.F.mockReturnValue(of({ exito: true, rubro: rubroCon('F', 5) }));
       panel.onRubroAbierto(maestro('F'));
 
-      fixture.componentRef.setInput('rubroIdioma', rubroCon('F', 1));
-      fixture.detectChanges();
+      store.cargarFicha(ficha({ rubroIdioma: rubroCon('F', 1) }));
 
       expect(panel.puntajeRubro('F')).toBe(5);
+      expect(casos.F).toHaveBeenCalledTimes(1);
+    });
+
+    it('otra ficha descarta lo cargado y vuelve a pedirlo al abrir', () => {
+      panel.onRubroAbierto(maestro('F'));
+
+      store.cargarFicha(ficha({ id: 'f2', rubroIdioma: rubroCon('F', 2) }));
+      expect(panel.puntajeRubro('F')).toBe(2);
+
+      panel.onRubroAbierto(maestro('F'));
+      expect(casos.F).toHaveBeenCalledTimes(2);
+      expect(casos.F).toHaveBeenLastCalledWith('f2');
     });
 
     it('al actualizar la ficha toma sus puntajes, la reenvía y pide los oficiales', () => {
       const emitidas: FichaValoracion[] = [];
       fixture.componentInstance.fichaActualizada.subscribe((f) => emitidas.push(f));
-      const ficha = {
-        id: 'f1',
+      const actualizada = ficha({
         rubroAntiguedad: rubroCon('B', 2),
         rubroGradosTitulos: rubroCon('C', 3),
         rubroOfimatica: rubroCon('E6', 4),
-        rubroIdioma: null,
         puntajeRubroE: 6,
-      } as unknown as FichaValoracion;
+        puntajeTotal: 15,
+      });
 
-      panel.onFichaActualizada(ficha);
+      panel.onFichaActualizada(actualizada);
 
       expect(panel.puntajeRubro('B')).toBe(2);
       expect(panel.puntajeRubro('C')).toBe(3);
       expect(panel.puntajeRubro('F')).toBe(0);
       expect(panel.puntajeRubro('E')).toBe(6);
-      expect(emitidas).toEqual([ficha]);
+      expect(store.puntajeTotal()).toBe(15);
+      expect(emitidas).toEqual([actualizada]);
       expect(obtenerPuntajes).toHaveBeenCalledWith('f1');
     });
 
-    it('aplica los puntajes oficiales del backend y los reenvía', () => {
+    it('aplica los puntajes oficiales del backend, incluido el total', () => {
       const oficiales = puntajesOficiales({ B: 11, C: 22, E: 33, 'E.1': 44 });
+      oficiales.puntajeTotal = 99;
       obtenerPuntajes.mockReturnValue(of({ exito: true, puntajes: oficiales }));
-      const emitidos: PuntajesFicha[] = [];
-      fixture.componentInstance.puntajesOficiales.subscribe((p) => emitidos.push(p));
 
-      panel.onFichaActualizada({ id: 'f1' } as unknown as FichaValoracion);
+      panel.onFichaActualizada(ficha());
 
       expect(panel.puntajeRubro('B')).toBe(11);
       expect(panel.puntajeRubro('C')).toBe(22);
       expect(panel.puntajeRubro('E')).toBe(33);
-      expect(emitidos).toEqual([oficiales]);
+      expect(store.puntaje('E1')).toBe(44);
+      expect(store.puntajeTotal()).toBe(99);
+    });
+  });
+
+  describe('limpiar y cancelar', () => {
+    it('limpiar deja todo en cero y cancela las cargas en curso', () => {
+      const respuesta = new Subject<unknown>();
+      casos.C.mockReturnValue(respuesta as Observable<unknown>);
+      store.cargarFicha(ficha({ rubroIdioma: rubroCon('F', 3), puntajeTotal: 10 }));
+      panel.onRubroAbierto(maestro('C'));
+      expect(respuesta.observed).toBe(true);
+
+      store.limpiar();
+
+      expect(respuesta.observed).toBe(false);
+      expect(store.cargando('C')).toBe(false);
+      expect(store.fichaId()).toBeNull();
+      expect(store.puntajeTotal()).toBe(0);
+      expect(store.datos('F')).toBeNull();
+      expect(panel.puntajeRubro('F')).toBe(0);
+    });
+
+    it('cambiar de ficha cancela las cargas de la anterior', () => {
+      const respuesta = new Subject<unknown>();
+      casos.C.mockReturnValue(respuesta as Observable<unknown>);
+      panel.onRubroAbierto(maestro('C'));
+
+      store.cargarFicha(ficha({ id: 'f2' }));
+
+      expect(respuesta.observed).toBe(false);
+      respuesta.next({ exito: true, rubro: rubroCon('C', 50) });
+      expect(panel.puntajeRubro('C')).toBe(0);
     });
   });
 
   describe('detalle mostrado', () => {
-    const datos = (codigo: Codigo) =>
-      (fixture.componentInstance as unknown as { datos(c: Codigo): unknown }).datos(codigo);
+    const datos = (codigo: Codigo) => store.datos(codigo);
 
     it('el puntaje oficial también se copia al detalle mostrado (B en la titularidad)', () => {
       panel.onRubroAbierto(maestro('B'));
@@ -326,7 +395,7 @@ describe('RubrosPanel', () => {
         of({ exito: true, puntajes: puntajesOficiales({ B: 11, C: 22 }) })
       );
 
-      panel.onFichaActualizada({ id: 'f1' } as unknown as FichaValoracion);
+      panel.onFichaActualizada(ficha());
 
       expect(datos('B')).toMatchObject({ titularidad: { puntaje: 11 } });
       expect(datos('C')).toMatchObject({ puntajeTotal: 22 });
@@ -337,11 +406,9 @@ describe('RubrosPanel', () => {
       const antes = datos('B');
       const idiomaFicha = rubroCon('F', 8);
 
-      panel.onFichaActualizada({
-        id: 'f1',
-        rubroAntiguedad: rubroCon('B', 2),
-        rubroIdioma: idiomaFicha,
-      } as unknown as FichaValoracion);
+      panel.onFichaActualizada(
+        ficha({ rubroAntiguedad: rubroCon('B', 2), rubroIdioma: idiomaFicha })
+      );
 
       expect(datos('B')).toBe(antes);
       expect(panel.puntajeRubro('B')).toBe(2);
@@ -354,16 +421,14 @@ describe('RubrosPanel', () => {
       panel.onRubroAbierto(maestro('B'));
       expect(casos.B).toHaveBeenCalledTimes(1);
 
-      fixture.componentRef.setInput('nivelId', '4');
-      fixture.detectChanges();
+      store.cargarFicha(ficha({ nivelId: '4' }));
 
       expect(casos.B).toHaveBeenCalledTimes(2);
       expect(obtenerPuntajes).toHaveBeenCalledWith('f1');
     });
 
     it('si la antigüedad no se había abierto, solo pide los puntajes oficiales', () => {
-      fixture.componentRef.setInput('nivelId', '4');
-      fixture.detectChanges();
+      store.cargarFicha(ficha({ nivelId: '4' }));
 
       expect(casos.B).not.toHaveBeenCalled();
       expect(obtenerPuntajes).toHaveBeenCalledWith('f1');

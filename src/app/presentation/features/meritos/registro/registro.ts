@@ -8,7 +8,6 @@ import {
   OnInit,
   output,
   signal,
-  WritableSignal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
@@ -51,23 +50,7 @@ import {
   ActualizarDatosPersonalesFicha,
   EstadoFicha,
   FichaValoracion,
-  PuntajesFicha,
-  puntajeRubroDe,
 } from '../../../../domain/models/ficha-valoracion.model';
-import { RubroAntiguedad } from '../../../../domain/models/rubro-antiguedad.model';
-import { RubroGradosTitulos } from '../../../../domain/models/rubro-grados-titulos.model';
-import { RubroAmag } from '../../../../domain/models/rubro-amag.model';
-import { RubroIdioma } from '../../../../domain/models/rubro-idioma.model';
-import { RubroPublicacionJuridica } from '../../../../domain/models/rubro-publicacion-juridica.model';
-import { RubroDistincion } from '../../../../domain/models/rubro-distincion.model';
-import { RubroDocencia } from '../../../../domain/models/rubro-docencia.model';
-import { RubroDemerito } from '../../../../domain/models/rubro-demerito.model';
-import { RubroEstudiosPosgrado } from '../../../../domain/models/rubro-estudios-posgrado.model';
-import { RubroPasantias } from '../../../../domain/models/rubro-pasantias.model';
-import { RubroCursosEspecializacion } from '../../../../domain/models/rubro-cursos-especializacion.model';
-import { RubroCertamenesAcademicos } from '../../../../domain/models/rubro-certamenes-academicos.model';
-import { RubroAsistenciasEventos } from '../../../../domain/models/rubro-asistencias-eventos.model';
-import { RubroOfimatica } from '../../../../domain/models/rubro-ofimatica.model';
 import { NivelTitular } from '../../../../domain/models/nivel-titular.model';
 import { ALERTAS_PORT } from '../../../../domain/ports/alertas.port';
 import {
@@ -84,6 +67,7 @@ import {
 } from './ficha-valoracion.util';
 import { formatearFechaCorta } from '../fecha/fecha-valoracion.util';
 import { RubrosMaestroStore } from '../../../../infrastructure/stores/rubros-maestro.store';
+import { FichaRegistroStore } from './ficha-registro.store';
 import { RubrosPanel } from './rubros/rubros-panel/rubros-panel';
 import { aDateDesdeIso, formatearPuntaje } from './rubros/rubros.util';
 import { detalleDeResultado } from '../../../../application/errors/detalle-error.mapper';
@@ -120,6 +104,7 @@ type EventoBusquedaDni =
   providers: [
     provideNativeDateAdapter(),
     { provide: MAT_DATE_LOCALE, useValue: 'es-PE' },
+    FichaRegistroStore,
   ],
   templateUrl: './registro.html',
   styleUrl: './registro.scss',
@@ -162,24 +147,11 @@ export class Registro implements OnInit {
   protected readonly fichaId = signal<string | null>(null);
   protected readonly nivelIdFicha = signal<string | null>(null);
   protected readonly fichaEstado = signal<EstadoFicha | null>(null);
-  protected readonly puntajeTotal = signal(0);
-  protected readonly puntajeRubroE = signal(0);
+  /** Rubros y puntajes de la ficha en pantalla (compartido con el panel de rubros). */
+  private readonly fichaRegistro = inject(FichaRegistroStore);
+  protected readonly puntajeTotal = this.fichaRegistro.puntajeTotal;
   protected readonly rubrosDesbloqueados = signal(false);
   protected readonly fichaSoloLectura = signal(false);
-  protected readonly rubroAntiguedad = signal<RubroAntiguedad | null>(null);
-  protected readonly rubroGradosTitulos = signal<RubroGradosTitulos | null>(null);
-  protected readonly rubroAmag = signal<RubroAmag | null>(null);
-  protected readonly rubroIdioma = signal<RubroIdioma | null>(null);
-  protected readonly rubroPublicacionJuridica = signal<RubroPublicacionJuridica | null>(null);
-  protected readonly rubroDistincion = signal<RubroDistincion | null>(null);
-  protected readonly rubroDocencia = signal<RubroDocencia | null>(null);
-  protected readonly rubroDemerito = signal<RubroDemerito | null>(null);
-  protected readonly rubroEstudiosPosgrado = signal<RubroEstudiosPosgrado | null>(null);
-  protected readonly rubroPasantias = signal<RubroPasantias | null>(null);
-  protected readonly rubroCursosEspecializacion = signal<RubroCursosEspecializacion | null>(null);
-  protected readonly rubroCertamenesAcademicos = signal<RubroCertamenesAcademicos | null>(null);
-  protected readonly rubroAsistenciasEventos = signal<RubroAsistenciasEventos | null>(null);
-  protected readonly rubroOfimatica = signal<RubroOfimatica | null>(null);
   protected readonly errorCarga = signal<string | null>(null);
   protected readonly rubrosMaestro = this.rubrosMaestroStore.rubros;
   protected readonly cargandoRubrosMaestro = this.rubrosMaestroStore.cargando;
@@ -663,22 +635,7 @@ export class Registro implements OnInit {
     this.fichaId.set(ficha.id);
     this.nivelIdFicha.set(ficha.nivelId);
     this.fichaEstado.set(ficha.estado);
-    this.puntajeTotal.set(ficha.puntajeTotal);
-    this.puntajeRubroE.set(ficha.puntajeRubroE ?? 0);
-    this.rubroAntiguedad.set(ficha.rubroAntiguedad);
-    this.rubroGradosTitulos.set(ficha.rubroGradosTitulos);
-    this.rubroAmag.set(ficha.rubroAmag);
-    this.rubroIdioma.set(ficha.rubroIdioma);
-    this.rubroPublicacionJuridica.set(ficha.rubroPublicacionJuridica);
-    this.rubroDistincion.set(ficha.rubroDistincion);
-    this.rubroDocencia.set(ficha.rubroDocencia);
-    this.rubroDemerito.set(ficha.rubroDemerito);
-    this.rubroEstudiosPosgrado.set(ficha.rubroEstudiosPosgrado);
-    this.rubroPasantias.set(ficha.rubroPasantias);
-    this.rubroCursosEspecializacion.set(ficha.rubroCursosEspecializacion);
-    this.rubroCertamenesAcademicos.set(ficha.rubroCertamenesAcademicos);
-    this.rubroAsistenciasEventos.set(ficha.rubroAsistenciasEventos);
-    this.rubroOfimatica.set(ficha.rubroOfimatica);
+    this.fichaRegistro.cargarFicha(ficha);
     this.rubrosDesbloqueados.set(true);
     this.fichaSoloLectura.set(soloLectura);
 
@@ -743,123 +700,9 @@ export class Registro implements OnInit {
       });
   }
 
+  /** Un rubro devolvió la ficha actualizada; el store ya tomó sus puntajes. */
   protected onFichaActualizadaDesdeRubros(ficha: FichaValoracion): void {
-    this.puntajeTotal.set(ficha.puntajeTotal);
-    this.puntajeRubroE.set(ficha.puntajeRubroE ?? 0);
-    this.rubroAntiguedad.set(ficha.rubroAntiguedad);
-    this.rubroGradosTitulos.set(ficha.rubroGradosTitulos);
-    this.rubroAmag.set(ficha.rubroAmag);
-    this.rubroIdioma.set(ficha.rubroIdioma);
-    this.rubroPublicacionJuridica.set(ficha.rubroPublicacionJuridica);
-    this.rubroDistincion.set(ficha.rubroDistincion);
-    this.rubroDocencia.set(ficha.rubroDocencia);
-    this.rubroDemerito.set(ficha.rubroDemerito);
-    this.rubroEstudiosPosgrado.set(ficha.rubroEstudiosPosgrado);
-    this.rubroPasantias.set(ficha.rubroPasantias);
-    this.rubroCursosEspecializacion.set(ficha.rubroCursosEspecializacion);
-    this.rubroCertamenesAcademicos.set(ficha.rubroCertamenesAcademicos);
-    this.rubroAsistenciasEventos.set(ficha.rubroAsistenciasEventos);
-    this.rubroOfimatica.set(ficha.rubroOfimatica);
     this.fichaEstado.set(ficha.estado);
-  }
-
-  protected onPuntajesOficiales(puntajes: PuntajesFicha): void {
-    this.puntajeTotal.set(puntajes.puntajeTotal);
-
-    const puntajeE = puntajeRubroDe(puntajes, 'E');
-    if (puntajeE != null) {
-      this.puntajeRubroE.set(puntajeE);
-    }
-
-    const puntajeB = puntajeRubroDe(puntajes, 'B');
-    const antiguedad = this.rubroAntiguedad();
-    if (puntajeB != null && antiguedad) {
-      this.rubroAntiguedad.set({
-        ...antiguedad,
-        titularidad: { ...antiguedad.titularidad, puntaje: puntajeB },
-      });
-    }
-
-    this.asignarPuntajeOficial(this.rubroGradosTitulos, puntajeRubroDe(puntajes, 'C'));
-    this.asignarPuntajeOficial(this.rubroAmag, puntajeRubroDe(puntajes, 'D'));
-    this.asignarPuntajeOficial(this.rubroIdioma, puntajeRubroDe(puntajes, 'F'));
-    this.asignarPuntajeOficial(this.rubroPublicacionJuridica, puntajeRubroDe(puntajes, 'G'));
-    this.asignarPuntajeOficial(this.rubroDistincion, puntajeRubroDe(puntajes, 'H'));
-    this.asignarPuntajeOficial(this.rubroDocencia, puntajeRubroDe(puntajes, 'I'));
-    this.asignarPuntajeOficial(this.rubroDemerito, puntajeRubroDe(puntajes, 'J'));
-    this.asignarPuntajeOficial(this.rubroEstudiosPosgrado, puntajeRubroDe(puntajes, 'E1'));
-    this.asignarPuntajeOficial(this.rubroPasantias, puntajeRubroDe(puntajes, 'E2'));
-    this.asignarPuntajeOficial(this.rubroCursosEspecializacion, puntajeRubroDe(puntajes, 'E3'));
-    this.asignarPuntajeOficial(this.rubroCertamenesAcademicos, puntajeRubroDe(puntajes, 'E4'));
-    this.asignarPuntajeOficial(this.rubroAsistenciasEventos, puntajeRubroDe(puntajes, 'E5'));
-    this.asignarPuntajeOficial(this.rubroOfimatica, puntajeRubroDe(puntajes, 'E6'));
-  }
-
-  private asignarPuntajeOficial<T extends { puntajeTotal: number }>(
-    destino: WritableSignal<T | null>,
-    puntaje: number | null
-  ): void {
-    const actual = destino();
-    if (actual == null || puntaje == null) {
-      return;
-    }
-    destino.set({ ...actual, puntajeTotal: puntaje });
-  }
-
-  protected onRubroAntiguedadCargado(rubro: RubroAntiguedad): void {
-    this.rubroAntiguedad.set(rubro);
-  }
-
-  protected onRubroGradosTitulosCargado(rubro: RubroGradosTitulos): void {
-    this.rubroGradosTitulos.set(rubro);
-  }
-
-  protected onRubroAmagCargado(rubro: RubroAmag): void {
-    this.rubroAmag.set(rubro);
-  }
-
-  protected onRubroIdiomaCargado(rubro: RubroIdioma): void {
-    this.rubroIdioma.set(rubro);
-  }
-
-  protected onRubroPublicacionJuridicaCargado(rubro: RubroPublicacionJuridica): void {
-    this.rubroPublicacionJuridica.set(rubro);
-  }
-
-  protected onRubroDistincionCargado(rubro: RubroDistincion): void {
-    this.rubroDistincion.set(rubro);
-  }
-
-  protected onRubroDocenciaCargado(rubro: RubroDocencia): void {
-    this.rubroDocencia.set(rubro);
-  }
-
-  protected onRubroDemeritoCargado(rubro: RubroDemerito): void {
-    this.rubroDemerito.set(rubro);
-  }
-
-  protected onRubroEstudiosPosgradoCargado(rubro: RubroEstudiosPosgrado): void {
-    this.rubroEstudiosPosgrado.set(rubro);
-  }
-
-  protected onRubroPasantiasCargado(rubro: RubroPasantias): void {
-    this.rubroPasantias.set(rubro);
-  }
-
-  protected onRubroCursosEspecializacionCargado(rubro: RubroCursosEspecializacion): void {
-    this.rubroCursosEspecializacion.set(rubro);
-  }
-
-  protected onRubroCertamenesAcademicosCargado(rubro: RubroCertamenesAcademicos): void {
-    this.rubroCertamenesAcademicos.set(rubro);
-  }
-
-  protected onRubroAsistenciasEventosCargado(rubro: RubroAsistenciasEventos): void {
-    this.rubroAsistenciasEventos.set(rubro);
-  }
-
-  protected onRubroOfimaticaCargado(rubro: RubroOfimatica): void {
-    this.rubroOfimatica.set(rubro);
   }
 
   /** Si el DNI deja de coincidir con la búsqueda resuelta, limpia el estado. */
@@ -885,24 +728,9 @@ export class Registro implements OnInit {
     this.fichaId.set(null);
     this.nivelIdFicha.set(null);
     this.fichaEstado.set(null);
-    this.puntajeTotal.set(0);
-    this.puntajeRubroE.set(0);
     this.rubrosDesbloqueados.set(false);
     this.fichaSoloLectura.set(false);
-    this.rubroAntiguedad.set(null);
-    this.rubroGradosTitulos.set(null);
-    this.rubroAmag.set(null);
-    this.rubroIdioma.set(null);
-    this.rubroPublicacionJuridica.set(null);
-    this.rubroDistincion.set(null);
-    this.rubroDocencia.set(null);
-    this.rubroDemerito.set(null);
-    this.rubroEstudiosPosgrado.set(null);
-    this.rubroPasantias.set(null);
-    this.rubroCursosEspecializacion.set(null);
-    this.rubroCertamenesAcademicos.set(null);
-    this.rubroAsistenciasEventos.set(null);
-    this.rubroOfimatica.set(null);
+    this.fichaRegistro.limpiar();
     this.edad.set('');
     if (limpiarIdentidad) {
       this.limpiarIdentidad();
