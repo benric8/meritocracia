@@ -20,32 +20,21 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import {
-  EMPTY,
   debounceTime,
   distinctUntilChanged,
   finalize,
-  forkJoin,
-  map,
-  Observable,
-  of,
   Subscription,
-  switchMap,
   take,
 } from 'rxjs';
+import { detalleDeResultado } from '../../../../application/errors/detalle-error.mapper';
 import { ActualizarDatosPersonalesFichaUseCase } from '../../../../application/use-cases/meritos/actualizar-datos-personales-ficha.use-case';
 import { CalcularEdadJuezUseCase } from '../../../../application/use-cases/meritos/calcular-edad-juez.use-case';
 import { CrearBorradorFichaUseCase } from '../../../../application/use-cases/meritos/crear-borrador-ficha.use-case';
 import { ListarNivelesTitularUseCase } from '../../../../application/use-cases/meritos/listar-niveles-titular.use-case';
-import {
-  ObtenerDatosSigaJuezResultado,
-  ObtenerDatosSigaJuezUseCase,
-} from '../../../../application/use-cases/meritos/obtener-datos-siga-juez.use-case';
 import { ObtenerFechaValoracionVigenteUseCase } from '../../../../application/use-cases/meritos/obtener-fecha-valoracion-vigente.use-case';
 import {
-  ObtenerFichaResultado,
   ObtenerFichaUseCase,
 } from '../../../../application/use-cases/meritos/obtener-ficha.use-case';
-import { ResolverFichaDelCicloUseCase } from '../../../../application/use-cases/meritos/resolver-ficha-del-ciclo.use-case';
 import {
   ActualizarDatosPersonalesFicha,
   EstadoFicha,
@@ -53,6 +42,10 @@ import {
 } from '../../../../domain/models/ficha-valoracion.model';
 import { NivelTitular } from '../../../../domain/models/nivel-titular.model';
 import { ALERTAS_PORT } from '../../../../domain/ports/alertas.port';
+import { RubrosMaestroStore } from '../../../../infrastructure/stores/rubros-maestro.store';
+import { formatearFechaCorta } from '../fecha/fecha-valoracion.util';
+import { BusquedaFichaDni, EventoBusquedaDni } from './busqueda-ficha-dni';
+import { FichaRegistroStore } from './ficha-registro.store';
 import {
   aFechaIsoLocal,
   maxFechaNacimientoPorEdadMinima,
@@ -65,27 +58,11 @@ import {
   VALIDADORES_NOMBRE_COMPLETO,
   VALIDADORES_SEXO,
 } from './ficha-valoracion.util';
-import { formatearFechaCorta } from '../fecha/fecha-valoracion.util';
-import { RubrosMaestroStore } from '../../../../infrastructure/stores/rubros-maestro.store';
-import { FichaRegistroStore } from './ficha-registro.store';
 import { RubrosPanel } from './rubros/rubros-panel/rubros-panel';
 import { aDateDesdeIso, formatearPuntaje } from './rubros/rubros.util';
-import { detalleDeResultado } from '../../../../application/errors/detalle-error.mapper';
 
 /** Acción principal de cabecera según el resultado de Buscar. */
 export type ModoAccionCabecera = 'NUEVA' | 'ACTUALIZAR' | 'IMPORTAR' | 'BLOQUEADA';
-
-/** Datos reunidos por Buscar DNI, según el flujo que resolvió el backend. */
-type EventoBusquedaDni =
-  | { tipo: 'ASIGNADO_A_OTRO' }
-  | { tipo: 'EDITABLE' | 'BLOQUEADA'; fichaId: string; obtencion: ObtenerFichaResultado }
-  | { tipo: 'NUEVA'; siga: ObtenerDatosSigaJuezResultado }
-  | {
-      tipo: 'NUEVA_CON_PREVIA';
-      siga: ObtenerDatosSigaJuezResultado;
-      previa: ObtenerFichaResultado;
-      fichaPreviaId: string;
-    };
 
 @Component({
   selector: 'app-registro',
@@ -115,10 +92,9 @@ export class Registro implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly alertas = inject(ALERTAS_PORT);
   private readonly listarNiveles = inject(ListarNivelesTitularUseCase);
-  private readonly obtenerDatosSiga = inject(ObtenerDatosSigaJuezUseCase);
   private readonly calcularEdad = inject(CalcularEdadJuezUseCase);
   private readonly obtenerFechaVigente = inject(ObtenerFechaValoracionVigenteUseCase);
-  private readonly resolverFicha = inject(ResolverFichaDelCicloUseCase);
+  private readonly busqueda = inject(BusquedaFichaDni);
   private readonly crearBorrador = inject(CrearBorradorFichaUseCase);
   private readonly actualizarDatosPersonales = inject(ActualizarDatosPersonalesFichaUseCase);
   private readonly obtenerFicha = inject(ObtenerFichaUseCase);
@@ -310,7 +286,8 @@ export class Registro implements OnInit {
     this.buscandoDni.set(true);
     this.dniEnBusqueda = dni;
 
-    this.busquedaDni = this.buscarDatosDni$(dni, fechaValoracionId)
+    this.busquedaDni = this.busqueda
+      .buscar(dni, fechaValoracionId)
       .pipe(
         take(1),
         takeUntilDestroyed(this.destroyRef),
@@ -327,51 +304,12 @@ export class Registro implements OnInit {
       });
   }
 
-  /** Resuelve el flujo y trae lo que cada caso necesita (SIGA, ficha actual o anterior). */
-  private buscarDatosDni$(dni: string, fechaValoracionId: string): Observable<EventoBusquedaDni> {
-    return this.resolverFicha.ejecutar(dni, fechaValoracionId).pipe(
-      switchMap((resolucion): Observable<EventoBusquedaDni> => {
-        if (!resolucion.exito) {
-          void this.alertas.error('No se pudo resolver la ficha', detalleDeResultado(resolucion));
-          return EMPTY;
-        }
-
-        const resultado = resolucion.resultado;
-        switch (resultado.tipo) {
-          case 'ASIGNADO_A_OTRO':
-            return of({ tipo: 'ASIGNADO_A_OTRO' });
-
-          case 'EDITABLE':
-          case 'BLOQUEADA':
-            return this.obtenerFicha.ejecutar(resultado.fichaId).pipe(
-              map((obtencion) => ({ tipo: resultado.tipo, fichaId: resultado.fichaId, obtencion }))
-            );
-
-          case 'NUEVA_CON_PREVIA':
-            // En paralelo: SIGA (nombre y foto) y la ficha anterior (sexo y fecha de nacimiento).
-            return forkJoin({
-              siga: this.obtenerDatosSiga.ejecutar(dni),
-              previa: this.obtenerFicha.ejecutar(resultado.fichaPreviaId),
-            }).pipe(
-              map(({ siga, previa }) => ({
-                tipo: 'NUEVA_CON_PREVIA' as const,
-                siga,
-                previa,
-                fichaPreviaId: resultado.fichaPreviaId,
-              }))
-            );
-
-          case 'NUEVA':
-            return this.obtenerDatosSiga
-              .ejecutar(dni)
-              .pipe(map((siga) => ({ tipo: 'NUEVA' as const, siga })));
-        }
-      })
-    );
-  }
-
   private aplicarBusquedaDni(evento: EventoBusquedaDni, dni: string): void {
     switch (evento.tipo) {
+      case 'SIN_RESOLVER':
+        void this.alertas.error('No se pudo resolver la ficha', detalleDeResultado(evento.error));
+        return;
+
       case 'ASIGNADO_A_OTRO':
         this.resetEstadoTrasCambioDni(true);
         void this.alertas.error('Ficha asignada a otro registrador', {

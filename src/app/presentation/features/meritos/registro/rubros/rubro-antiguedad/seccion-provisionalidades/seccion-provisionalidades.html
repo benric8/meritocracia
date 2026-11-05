@@ -1,0 +1,72 @@
+@if (!soloLectura()) {
+  <div class="antiguedad-block__toolbar">
+    <button
+      matButton="filled"
+      type="button"
+      (click)="abrir()"
+      [disabled]="!fichaId() || !puedeEditar()"
+    >
+      <mat-icon>add</mat-icon>
+      Añadir provisionalidad
+    </button>
+  </div>
+}
+
+<div class="rubro-records-wrap">
+  <table class="rubro-records">
+    <thead>
+      <tr>
+        <th>Fecha inicio</th>
+        <th>Fecha fin</th>
+        <th>Tiempo</th>
+        <th>Cargo</th>
+        <th>Órgano</th>
+        <th>Documento</th>
+        @if (puedeEditar()) {
+          <th></th>
+        }
+      </tr>
+    </thead>
+    <tbody>
+      @for (item of provisionalidades(); track item.id) {
+        <tr>
+          <td>{{ formatearFecha(item.fechaInicio) }}</td>
+          <td>{{ formatearFecha(item.fechaFin) }}</td>
+          <td>{{ item.tiempoTotal.etiqueta }}</td>
+          <td>{{ item.cargoNombre }}</td>
+          <td>{{ item.organoJurisdiccional }}</td>
+          <td>{{ item.documento }}</td>
+          @if (puedeEditar()) {
+            <td class="rubro-records__actions">
+              <button matIconButton type="button" title="Editar" (click)="abrir(item)">
+                <mat-icon>edit</mat-icon>
+              </button>
+              <button matIconButton type="button" title="Eliminar" (click)="eliminar(item.id)">
+                <mat-icon>delete</mat-icon>
+              </button>
+            </td>
+          }
+        </tr>
+      } @empty {
+        <tr>
+          <td class="rubro-records__empty" [attr.colspan]="puedeEditar() ? 7 : 6">
+            Sin provisionalidades registradas.
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>
+
+@if (provisionalidades().length) {
+  <div class="antiguedad-block__total">
+    <mat-form-field
+      appearance="outline"
+      subscriptSizing="dynamic"
+      class="antiguedad-block__campo--readonly"
+    >
+      <mat-label>Suma total de provisionalidades</mat-label>
+      <input matInput [value]="suma().etiqueta" readonly />
+    </mat-form-field>
+  </div>
+}

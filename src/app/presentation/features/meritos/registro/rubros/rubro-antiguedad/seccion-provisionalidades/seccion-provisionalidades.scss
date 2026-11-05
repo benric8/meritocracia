@@ -1,0 +1,6 @@
+@use '../antiguedad-tablas';
+
+// El contenido participa del flex del bloque del rubro como si fuera hijo directo.
+:host {
+  display: contents;
+}

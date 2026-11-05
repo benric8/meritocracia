@@ -15,13 +15,13 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DATE_LOCALE, provideNativeDateAdapter } from '@angular/material/core';
 import { MatDatepickerModule } from '@angular/material/datepicker';
-import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { debounceTime, EMPTY, finalize, map, of, Subject, switchMap, take, takeUntil } from 'rxjs';
+import { detalleDeResultado } from '../../../../../../application/errors/detalle-error.mapper';
 import { CalcularAniosColegiaturaUseCase } from '../../../../../../application/use-cases/meritos/calcular-anios-colegiatura.use-case';
 import { CalcularPuntajeAntiguedadUseCase } from '../../../../../../application/use-cases/meritos/calcular-puntaje-antiguedad.use-case';
 import { CalcularTiempoServicioUseCase } from '../../../../../../application/use-cases/meritos/calcular-tiempo-servicio.use-case';
@@ -31,7 +31,6 @@ import {
   CatalogosAntiguedad,
   ListarCatalogosAntiguedadUseCase,
 } from '../../../../../../application/use-cases/meritos/listar-catalogos-antiguedad.use-case';
-import { MutarItemsRubroAntiguedadUseCase } from '../../../../../../application/use-cases/meritos/mutar-items-rubro-antiguedad.use-case';
 import { CatalogoItem } from '../../../../../../domain/models/catalogo-item.model';
 import { FichaValoracion } from '../../../../../../domain/models/ficha-valoracion.model';
 import {
@@ -56,20 +55,9 @@ import {
   esIdPersistidoApi,
   formatearFechaCorta,
   formatearPuntaje,
-  dialogoGuardando,
-  mientrasGuardaDialogo,
 } from '../rubros.util';
-import {
-  ColegiaturaGuardada,
-  FormularioColegiatura,
-  FormularioColegiaturaData,
-} from './formulario-colegiatura/formulario-colegiatura';
-import {
-  FormularioProvisionalidad,
-  FormularioProvisionalidadData,
-  ProvisionalidadGuardada,
-} from './formulario-provisionalidad/formulario-provisionalidad';
-import { detalleDeResultado } from '../../../../../../application/errors/detalle-error.mapper';
+import { SeccionColegiaturas } from './seccion-colegiaturas/seccion-colegiaturas';
+import { SeccionProvisionalidades } from './seccion-provisionalidades/seccion-provisionalidades';
 
 @Component({
   selector: 'app-rubro-antiguedad',
@@ -83,6 +71,8 @@ import { detalleDeResultado } from '../../../../../../application/errors/detalle
     MatDatepickerModule,
     MatIconModule,
     MatProgressSpinnerModule,
+    SeccionProvisionalidades,
+    SeccionColegiaturas,
   ],
   providers: [
     provideNativeDateAdapter(),
@@ -95,7 +85,6 @@ import { detalleDeResultado } from '../../../../../../application/errors/detalle
 export class RubroAntiguedadComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly fb = inject(FormBuilder);
-  private readonly dialog = inject(MatDialog);
   private readonly alertas = inject(ALERTAS_PORT);
   private readonly listarCatalogos = inject(ListarCatalogosAntiguedadUseCase);
   private readonly calcularTiempo = inject(CalcularTiempoServicioUseCase);
@@ -103,7 +92,6 @@ export class RubroAntiguedadComponent implements OnInit {
   private readonly calcularAniosColegiatura = inject(CalcularAniosColegiaturaUseCase);
   private readonly guardarTitularidad = inject(GuardarTitularidadFichaUseCase);
   private readonly guardarPeriodo = inject(GuardarPeriodoNivelAnteriorFichaUseCase);
-  private readonly mutarItems = inject(MutarItemsRubroAntiguedadUseCase);
 
   readonly fichaId = input<string | null>(null);
   readonly nivelId = input<string | null>(null);
@@ -125,6 +113,8 @@ export class RubroAntiguedadComponent implements OnInit {
   protected readonly puedeEditarDesempate = computed(
     () => this.titularGuardada() && !!this.antiguedadId() && !this.soloLectura()
   );
+  /** La titularidad ya tiene id en el backend: requisito para registrar provisionalidades y colegiaturas. */
+  protected readonly titularidadConId = computed(() => this.titularGuardada() && !!this.antiguedadId());
   protected readonly etiquetaBotonTitularidad = computed(() =>
     this.titularGuardada() && this.antiguedadId() ? 'Actualizar' : 'Guardar'
   );
@@ -422,268 +412,24 @@ export class RubroAntiguedadComponent implements OnInit {
     this.calculandoPeriodo.set(false);
   }
 
-  protected abrirProvisionalidad(existente?: Provisionalidad): void {
-    if (!this.puedeEditarDesempate() && !existente) {
-      return;
+  /** Una sección (provisionalidades o colegiaturas) guardó o eliminó un ítem en el backend. */
+  protected onFichaDesdeSeccion(ficha: FichaValoracion): void {
+    const rubro = ficha.rubroAntiguedad;
+    if (rubro) {
+      this.sincronizarItemsDesdeRubro(rubro);
     }
-    if (!this.titularGuardada() || !this.antiguedadId()) {
-      void this.alertas.error('Titularidad pendiente', {
-        mensaje: 'Guarde primero la titularidad para registrar provisionalidades.',
-      });
-      return;
-    }
-    const data: FormularioProvisionalidadData = {
-      cargos: this.cargosProvisionalDelNivel(),
-      provisionalidad: existente ?? null,
-    };
-
-    const ref = this.dialog.open(FormularioProvisionalidad, {
-      width: '720px',
-      maxWidth: '95vw',
-      autoFocus: 'first-tabbable',
-      panelClass: 'mc-dialog-panel',
-      data,
-    });
-
-    const sub = ref.componentInstance.guardar.subscribe((item) => {
-      if (dialogoGuardando(ref)) {
-        return;
-      }
-      this.onGuardarProvisionalidad(item, ref);
-    });
-    ref.afterClosed().subscribe(() => sub.unsubscribe());
+    this.fichaActualizada.emit(ficha);
   }
 
-  protected async eliminarProvisionalidad(id: string): Promise<void> {
-    const ok = await this.alertas.confirmar({
-      icono: 'warning',
-      titulo: 'Eliminar provisionalidad',
-      html: '¿Confirma que desea eliminar este periodo de provisionalidad?',
-      textoConfirmar: 'Eliminar',
-    });
-    if (!ok) {
-      return;
-    }
-
-    const fichaId = this.fichaId();
-    if (!fichaId || !esIdPersistidoApi(id)) {
-      this.provisionalidades.update((lista) => lista.filter((p) => p.id !== id));
-      this.recalcularSumaProvisionalidades();
-      return;
-    }
-
-    this.mutarItems
-      .eliminarProvisionalidad(fichaId, id)
-      .pipe(take(1))
-      .subscribe(async (resultado) => {
-        if (!resultado.exito) {
-          void this.alertas.error(
-            'No se pudo eliminar la provisionalidad',
-            detalleDeResultado(resultado)
-          );
-          return;
-        }
-
-        const rubro = resultado.ficha.rubroAntiguedad;
-        if (rubro) {
-          this.sincronizarItemsDesdeRubro(rubro);
-        }
-        this.fichaActualizada.emit(resultado.ficha);
-        await this.alertas.exito(
-          'Provisionalidad eliminada',
-          'El periodo de provisionalidad se eliminó correctamente.'
-        );
-      });
+  /** Sin ficha: la lista de provisionalidades cambió solo en pantalla. */
+  protected onProvisionalidadesLocales(lista: Provisionalidad[]): void {
+    this.provisionalidades.set(lista);
+    this.recalcularSumaProvisionalidades();
   }
 
-  protected abrirColegiatura(existente?: Colegiatura): void {
-    if (!this.puedeEditarDesempate() && !existente) {
-      return;
-    }
-    if (!this.titularGuardada() || !this.antiguedadId()) {
-      void this.alertas.error('Titularidad pendiente', {
-        mensaje: 'Guarde primero la titularidad para registrar colegiaturas.',
-      });
-      return;
-    }
-    const data: FormularioColegiaturaData = {
-      colegios: this.colegios(),
-      fechaValoracion: this.fechaValoracion(),
-      colegiatura: existente ?? null,
-    };
-
-    const ref = this.dialog.open(FormularioColegiatura, {
-      width: '560px',
-      maxWidth: '95vw',
-      autoFocus: 'first-tabbable',
-      panelClass: 'mc-dialog-panel',
-      data,
-    });
-
-    const sub = ref.componentInstance.guardar.subscribe((item) => {
-      if (dialogoGuardando(ref)) {
-        return;
-      }
-      this.onGuardarColegiatura(item, ref);
-    });
-    ref.afterClosed().subscribe(() => sub.unsubscribe());
-  }
-
-  protected async eliminarColegiatura(id: string): Promise<void> {
-    const ok = await this.alertas.confirmar({
-      icono: 'warning',
-      titulo: 'Eliminar colegiatura',
-      html: '¿Confirma que desea eliminar esta colegiatura?',
-      textoConfirmar: 'Eliminar',
-    });
-    if (!ok) {
-      return;
-    }
-
-    const fichaId = this.fichaId();
-    if (!fichaId || !esIdPersistidoApi(id)) {
-      this.colegiaturas.update((lista) => lista.filter((c) => c.id !== id));
-      return;
-    }
-
-    this.mutarItems
-      .eliminarColegiatura(fichaId, id)
-      .pipe(take(1))
-      .subscribe(async (resultado) => {
-        if (!resultado.exito) {
-          void this.alertas.error(
-            'No se pudo eliminar la colegiatura',
-            detalleDeResultado(resultado)
-          );
-          return;
-        }
-
-        const rubro = resultado.ficha.rubroAntiguedad;
-        if (rubro) {
-          this.sincronizarItemsDesdeRubro(rubro);
-        }
-        this.fichaActualizada.emit(resultado.ficha);
-        await this.alertas.exito(
-          'Colegiatura eliminada',
-          'La colegiatura se eliminó correctamente.'
-        );
-      });
-  }
-
-  private onGuardarProvisionalidad(
-    item: ProvisionalidadGuardada,
-    ref: MatDialogRef<FormularioProvisionalidad>
-  ): void {
-    const registro: Provisionalidad = {
-      id: item.id!,
-      fechaInicio: item.fechaInicio,
-      fechaFin: item.fechaFin,
-      tiempoTotal: item.tiempoTotal,
-      cargoId: item.cargoId,
-      cargoNombre: item.cargoNombre,
-      organoJurisdiccional: item.organoJurisdiccional,
-      documento: item.documento,
-    };
-
-    const fichaId = this.fichaId();
-    const esActualizacion = esIdPersistidoApi(registro.id);
-    if (!fichaId) {
-      this.provisionalidades.update((lista) => {
-        const idx = lista.findIndex((p) => p.id === registro.id);
-        if (idx >= 0) {
-          const copia = [...lista];
-          copia[idx] = registro;
-          return copia;
-        }
-        return [...lista, registro];
-      });
-      this.recalcularSumaProvisionalidades();
-      ref.close();
-      return;
-    }
-
-    this.mutarItems
-      .upsertProvisionalidad(fichaId, registro)
-      .pipe(take(1), mientrasGuardaDialogo(ref))
-      .subscribe(async (resultado) => {
-        if (!resultado.exito) {
-          void this.alertas.error(
-            esActualizacion
-              ? 'No se pudo actualizar la provisionalidad'
-              : 'No se pudo guardar la provisionalidad',
-            detalleDeResultado(resultado)
-          );
-          return;
-        }
-
-        const rubro = resultado.ficha.rubroAntiguedad;
-        if (rubro) {
-          this.sincronizarItemsDesdeRubro(rubro);
-        }
-        this.fichaActualizada.emit(resultado.ficha);
-        ref.close();
-        await this.alertas.exito(
-          esActualizacion ? 'Provisionalidad actualizada' : 'Provisionalidad guardada',
-          esActualizacion
-            ? 'El periodo de provisionalidad se actualizó correctamente.'
-            : 'El periodo de provisionalidad se guardó correctamente.'
-        );
-      });
-  }
-
-  private onGuardarColegiatura(
-    item: ColegiaturaGuardada,
-    ref: MatDialogRef<FormularioColegiatura>
-  ): void {
-    const registro: Colegiatura = {
-      id: item.id!,
-      colegioId: item.colegioId,
-      colegioNombre: item.colegioNombre,
-      fechaColegiatura: item.fechaColegiatura,
-      anios: item.anios,
-    };
-
-    const fichaId = this.fichaId();
-    const esActualizacion = esIdPersistidoApi(registro.id);
-    if (!fichaId) {
-      this.colegiaturas.update((lista) => {
-        const idx = lista.findIndex((c) => c.id === registro.id);
-        if (idx >= 0) {
-          const copia = [...lista];
-          copia[idx] = registro;
-          return copia;
-        }
-        return [...lista, registro];
-      });
-      ref.close();
-      return;
-    }
-
-    this.mutarItems
-      .upsertColegiatura(fichaId, registro)
-      .pipe(take(1), mientrasGuardaDialogo(ref))
-      .subscribe(async (resultado) => {
-        if (!resultado.exito) {
-          void this.alertas.error(
-            esActualizacion ? 'No se pudo actualizar la colegiatura' : 'No se pudo guardar la colegiatura',
-            detalleDeResultado(resultado)
-          );
-          return;
-        }
-
-        const rubro = resultado.ficha.rubroAntiguedad;
-        if (rubro) {
-          this.sincronizarItemsDesdeRubro(rubro);
-        }
-        this.fichaActualizada.emit(resultado.ficha);
-        ref.close();
-        await this.alertas.exito(
-          esActualizacion ? 'Colegiatura actualizada' : 'Colegiatura guardada',
-          esActualizacion
-            ? 'La colegiatura se actualizó correctamente.'
-            : 'La colegiatura se guardó correctamente.'
-        );
-      });
+  /** Sin ficha: la lista de colegiaturas cambió solo en pantalla. */
+  protected onColegiaturasLocales(lista: Colegiatura[]): void {
+    this.colegiaturas.set(lista);
   }
 
   private cargarCatalogos(): void {
@@ -773,11 +519,6 @@ export class RubroAntiguedadComponent implements OnInit {
       control.setValue(nivelAnteriorId, { emitEvent: false });
     }
     control.disable({ emitEvent: false });
-  }
-
-  /** Cargos de provisionalidad del cargo de magistrado de la ficha. */
-  private cargosProvisionalDelNivel(): CatalogoItem[] {
-    return this.cargosProvisional();
   }
 
   private tieneRubroUtil(rubro: RubroAntiguedad | null): boolean {
@@ -923,102 +664,6 @@ export class RubroAntiguedadComponent implements OnInit {
       fechaFin: raw.fechaFin ? aFechaIsoLocal(raw.fechaFin) : null,
       tiempoTotal: this.tiempoPeriodo(),
     };
-  }
-
-  /** Valores alineados al mockup para facilitar la demostración. */
-  private precargarValoresDemo(catalogos: CatalogosAntiguedad): void {
-    const distrito =
-      catalogos.distritosJudiciales.find((d) => d.nombre === 'Huancavelica')?.id ??
-      catalogos.distritosJudiciales[0]?.id ??
-      '';
-    const especialidad =
-      catalogos.especialidades.find((e) => e.nombre === 'Civil')?.id ??
-      catalogos.especialidades[0]?.id ??
-      '';
-    const cargoProv = this.cargosProvisionalDelNivel()[0] ?? catalogos.cargosProvisional[0];
-    const colegio =
-      catalogos.colegiosAbogados.find((c) => c.nombre === 'LIMA') ??
-      catalogos.colegiosAbogados[0];
-
-    this.formularioTitular.patchValue(
-      {
-        distritoJudicialId: distrito,
-        fechaJuramentacion: aDateDesdeIso('2013-04-09'),
-        horaJuramento: '11:15',
-        primeraEspecialidadId: especialidad,
-        segundaEspecialidadId: '',
-      },
-      { emitEvent: false }
-    );
-    this.sincronizarCamposDerivadosDelNivel();
-    this.usuarioEditoTitular.set(true);
-    this.solicitarRecalculoTitular();
-
-    this.formularioPeriodo.patchValue(
-      {
-        fechaInicio: aDateDesdeIso('2003-11-18'),
-        fechaFin: aDateDesdeIso('2013-04-08'),
-      },
-      { emitEvent: false }
-    );
-    this.sincronizarNivelInmediatoAnterior();
-    this.usuarioEditoPeriodo.set(true);
-    this.solicitarRecalculoPeriodo();
-
-    if (cargoProv) {
-      this.provisionalidades.set([
-        {
-          id: 'prov-demo-1',
-          fechaInicio: '2009-03-03',
-          fechaFin: '2013-04-09',
-          tiempoTotal: TIEMPO_SERVICIO_CERO,
-          cargoId: cargoProv.id,
-          cargoNombre: cargoProv.nombre,
-          organoJurisdiccional: 'Corte Superior de Huancavelica',
-          documento: 'Resolución N.° 041-2009-PJ',
-        },
-      ]);
-      this.recalcularTiempoProvisionalidadesDemo();
-    }
-
-    if (colegio) {
-      this.colegiaturas.set([
-        {
-          id: 'col-demo-1',
-          colegioId: colegio.id,
-          colegioNombre: colegio.nombre,
-          fechaColegiatura: '1996-10-16',
-          anios: 0,
-        },
-      ]);
-      this.recalcularAniosColegiaturas();
-    }
-  }
-
-  private recalcularTiempoProvisionalidadesDemo(): void {
-    const lista = this.provisionalidades();
-    if (!lista.length) {
-      return;
-    }
-
-    lista.forEach((item, index) => {
-      this.calcularTiempo
-        .ejecutarEntreFechas(item.fechaInicio, item.fechaFin)
-        .pipe(take(1))
-        .subscribe((resultado) => {
-          if (!resultado.exito) {
-            return;
-          }
-          this.provisionalidades.update((actual) => {
-            const copia = [...actual];
-            if (copia[index]?.id === item.id) {
-              copia[index] = { ...copia[index], tiempoTotal: resultado.tiempo };
-            }
-            return copia;
-          });
-          this.recalcularSumaProvisionalidades();
-        });
-    });
   }
 
   private escucharFormularioTitular(): void {

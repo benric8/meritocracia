@@ -250,74 +250,17 @@
         </span>
         <h3 class="antiguedad-block__title">Provisionalidades</h3>
 
-        @if (!soloLectura()) {
-          <div class="antiguedad-block__toolbar">
-            <button
-              matButton="filled"
-              type="button"
-              (click)="abrirProvisionalidad()"
-              [disabled]="!fichaId() || !puedeEditarDesempate()"
-            >
-              <mat-icon>add</mat-icon>
-              Añadir provisionalidad
-            </button>
-          </div>
-        }
-
-        <div class="rubro-records-wrap">
-          <table class="rubro-records">
-            <thead>
-              <tr>
-                <th>Fecha inicio</th>
-                <th>Fecha fin</th>
-                <th>Tiempo</th>
-                <th>Cargo</th>
-                <th>Órgano</th>
-                <th>Documento</th>
-                @if (puedeEditarDesempate()) {
-                  <th></th>
-                }
-              </tr>
-            </thead>
-            <tbody>
-              @for (item of provisionalidades(); track item.id) {
-                <tr>
-                  <td>{{ formatearFecha(item.fechaInicio) }}</td>
-                  <td>{{ formatearFecha(item.fechaFin) }}</td>
-                  <td>{{ item.tiempoTotal.etiqueta }}</td>
-                  <td>{{ item.cargoNombre }}</td>
-                  <td>{{ item.organoJurisdiccional }}</td>
-                  <td>{{ item.documento }}</td>
-                  @if (puedeEditarDesempate()) {
-                    <td class="rubro-records__actions">
-                      <button matIconButton type="button" title="Editar" (click)="abrirProvisionalidad(item)">
-                        <mat-icon>edit</mat-icon>
-                      </button>
-                      <button matIconButton type="button" title="Eliminar" (click)="eliminarProvisionalidad(item.id)">
-                        <mat-icon>delete</mat-icon>
-                      </button>
-                    </td>
-                  }
-                </tr>
-              } @empty {
-                <tr>
-                  <td class="rubro-records__empty" [attr.colspan]="puedeEditarDesempate() ? 7 : 6">
-                    Sin provisionalidades registradas.
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-
-        @if (provisionalidades().length) {
-          <div class="antiguedad-block__total">
-            <mat-form-field appearance="outline" subscriptSizing="dynamic" class="antiguedad-block__campo--readonly">
-              <mat-label>Suma total de provisionalidades</mat-label>
-              <input matInput [value]="sumaProvisionalidades().etiqueta" readonly />
-            </mat-form-field>
-          </div>
-        }
+        <app-seccion-provisionalidades
+          [fichaId]="fichaId()"
+          [soloLectura]="soloLectura()"
+          [puedeEditar]="puedeEditarDesempate()"
+          [titularidadGuardada]="titularidadConId()"
+          [cargos]="cargosProvisional()"
+          [provisionalidades]="provisionalidades()"
+          [suma]="sumaProvisionalidades()"
+          (fichaActualizada)="onFichaDesdeSeccion($event)"
+          (provisionalidadesLocales)="onProvisionalidadesLocales($event)"
+        />
       </article>
 
       <article class="antiguedad-block">
@@ -327,59 +270,17 @@
         </span>
         <h3 class="antiguedad-block__title">Colegiatura</h3>
 
-        @if (!soloLectura()) {
-          <div class="antiguedad-block__toolbar">
-            <button
-              matButton="filled"
-              type="button"
-              (click)="abrirColegiatura()"
-              [disabled]="!fichaId() || !puedeEditarDesempate()"
-            >
-              <mat-icon>add</mat-icon>
-              Añadir colegiatura
-            </button>
-          </div>
-        }
-
-        <div class="rubro-records-wrap">
-          <table class="rubro-records">
-            <thead>
-              <tr>
-                <th>Colegio de Abogados</th>
-                <th>Fecha de colegiatura</th>
-                <th>Años</th>
-                @if (puedeEditarDesempate()) {
-                  <th></th>
-                }
-              </tr>
-            </thead>
-            <tbody>
-              @for (item of colegiaturas(); track item.id) {
-                <tr>
-                  <td>{{ item.colegioNombre }}</td>
-                  <td>{{ formatearFecha(item.fechaColegiatura) }}</td>
-                  <td>{{ item.anios }}</td>
-                  @if (puedeEditarDesempate()) {
-                    <td class="rubro-records__actions">
-                      <button matIconButton type="button" title="Editar" (click)="abrirColegiatura(item)">
-                        <mat-icon>edit</mat-icon>
-                      </button>
-                      <button matIconButton type="button" title="Eliminar" (click)="eliminarColegiatura(item.id)">
-                        <mat-icon>delete</mat-icon>
-                      </button>
-                    </td>
-                  }
-                </tr>
-              } @empty {
-                <tr>
-                  <td class="rubro-records__empty" [attr.colspan]="puedeEditarDesempate() ? 4 : 3">
-                    Sin colegiaturas registradas.
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
+        <app-seccion-colegiaturas
+          [fichaId]="fichaId()"
+          [soloLectura]="soloLectura()"
+          [puedeEditar]="puedeEditarDesempate()"
+          [titularidadGuardada]="titularidadConId()"
+          [colegios]="colegios()"
+          [fechaValoracion]="fechaValoracion()"
+          [colegiaturas]="colegiaturas()"
+          (fichaActualizada)="onFichaDesdeSeccion($event)"
+          (colegiaturasLocales)="onColegiaturasLocales($event)"
+        />
       </article>
     </div>
   }

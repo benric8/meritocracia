@@ -1,0 +1,53 @@
+@if (!soloLectura()) {
+  <div class="antiguedad-block__toolbar">
+    <button
+      matButton="filled"
+      type="button"
+      (click)="abrir()"
+      [disabled]="!fichaId() || !puedeEditar()"
+    >
+      <mat-icon>add</mat-icon>
+      Añadir colegiatura
+    </button>
+  </div>
+}
+
+<div class="rubro-records-wrap">
+  <table class="rubro-records">
+    <thead>
+      <tr>
+        <th>Colegio de Abogados</th>
+        <th>Fecha de colegiatura</th>
+        <th>Años</th>
+        @if (puedeEditar()) {
+          <th></th>
+        }
+      </tr>
+    </thead>
+    <tbody>
+      @for (item of colegiaturas(); track item.id) {
+        <tr>
+          <td>{{ item.colegioNombre }}</td>
+          <td>{{ formatearFecha(item.fechaColegiatura) }}</td>
+          <td>{{ item.anios }}</td>
+          @if (puedeEditar()) {
+            <td class="rubro-records__actions">
+              <button matIconButton type="button" title="Editar" (click)="abrir(item)">
+                <mat-icon>edit</mat-icon>
+              </button>
+              <button matIconButton type="button" title="Eliminar" (click)="eliminar(item.id)">
+                <mat-icon>delete</mat-icon>
+              </button>
+            </td>
+          }
+        </tr>
+      } @empty {
+        <tr>
+          <td class="rubro-records__empty" [attr.colspan]="puedeEditar() ? 4 : 3">
+            Sin colegiaturas registradas.
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>
