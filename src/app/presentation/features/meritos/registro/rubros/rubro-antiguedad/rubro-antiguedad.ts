@@ -20,11 +20,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
-import { debounceTime, EMPTY, finalize, map, of, Subject, switchMap, take, takeUntil } from 'rxjs';
+import { finalize, take } from 'rxjs';
 import { detalleDeResultado } from '../../../../../../application/errors/detalle-error.mapper';
-import { CalcularAniosColegiaturaUseCase } from '../../../../../../application/use-cases/meritos/calcular-anios-colegiatura.use-case';
-import { CalcularPuntajeAntiguedadUseCase } from '../../../../../../application/use-cases/meritos/calcular-puntaje-antiguedad.use-case';
-import { CalcularTiempoServicioUseCase } from '../../../../../../application/use-cases/meritos/calcular-tiempo-servicio.use-case';
 import { GuardarPeriodoNivelAnteriorFichaUseCase } from '../../../../../../application/use-cases/meritos/guardar-periodo-nivel-anterior-ficha.use-case';
 import { GuardarTitularidadFichaUseCase } from '../../../../../../application/use-cases/meritos/guardar-titularidad-ficha.use-case';
 import {
@@ -87,9 +84,6 @@ export class RubroAntiguedadComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly alertas = inject(ALERTAS_PORT);
   private readonly listarCatalogos = inject(ListarCatalogosAntiguedadUseCase);
-  private readonly calcularTiempo = inject(CalcularTiempoServicioUseCase);
-  private readonly calcularPuntaje = inject(CalcularPuntajeAntiguedadUseCase);
-  private readonly calcularAniosColegiatura = inject(CalcularAniosColegiaturaUseCase);
   private readonly guardarTitularidad = inject(GuardarTitularidadFichaUseCase);
   private readonly guardarPeriodo = inject(GuardarPeriodoNivelAnteriorFichaUseCase);
 
@@ -103,8 +97,6 @@ export class RubroAntiguedadComponent implements OnInit {
   readonly fichaActualizada = output<FichaValoracion>();
 
   protected readonly cargandoCatalogos = signal(false);
-  protected readonly calculandoTitular = signal(false);
-  protected readonly calculandoPeriodo = signal(false);
   protected readonly guardandoTitular = signal(false);
   protected readonly guardandoPeriodo = signal(false);
   protected readonly titularGuardada = signal(false);
@@ -180,29 +172,11 @@ export class RubroAntiguedadComponent implements OnInit {
   private hidratandoRubro = false;
   private cargosTitularTodos: CatalogoItem[] = [];
   private nivelesAnterioresTodos: CatalogoItem[] = [];
-  private readonly recalcularTitular$ = new Subject<void>();
-  private readonly recalcularPeriodo$ = new Subject<void>();
-  private readonly detenerRecalcTitular$ = new Subject<void>();
-  private readonly detenerRecalcPeriodo$ = new Subject<void>();
   /** Solo true tras edición manual; evita recalcular al hidratar desde GET. */
-  private readonly usuarioEditoTitular = signal(false);
-  private readonly usuarioEditoPeriodo = signal(false);
+  protected readonly usuarioEditoTitular = signal(false);
+  protected readonly usuarioEditoPeriodo = signal(false);
 
   constructor() {
-    effect(() => {
-      this.fechaValoracion();
-      if (this.hidratandoRubro) {
-        return;
-      }
-      if (this.usuarioEditoTitular()) {
-        this.solicitarRecalculoTitular();
-      }
-      if (this.usuarioEditoPeriodo()) {
-        this.solicitarRecalculoPeriodo();
-      }
-      this.solicitarRecalculoAniosColegiaturas();
-    });
-
     effect(() => {
       const rubro = this.rubroInicial();
       if (!this.catalogosCargados || !this.tieneRubroUtil(rubro)) {
@@ -239,60 +213,9 @@ export class RubroAntiguedadComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.inicializarRecalculosReactivos();
     this.cargarCatalogos();
     this.escucharFormularioTitular();
     this.escucharFormularioPeriodo();
-  }
-
-  /** Cancela cálculos anteriores y unifica el patrón titular / periodo. */
-  private inicializarRecalculosReactivos(): void {
-    this.recalcularTitular$
-      .pipe(
-        debounceTime(300),
-        switchMap(() =>
-          this.calcularTiempoTitular$().pipe(takeUntil(this.detenerRecalcTitular$))
-        ),
-        takeUntilDestroyed(this.destroyRef)
-      )
-      .subscribe((tiempo) => {
-        this.tiempoTitular.set(tiempo);
-        this.actualizarPuntaje(tiempo);
-      });
-
-    this.recalcularPeriodo$
-      .pipe(
-        debounceTime(300),
-        switchMap(() =>
-          this.calcularTiempoPeriodo$().pipe(takeUntil(this.detenerRecalcPeriodo$))
-        ),
-        takeUntilDestroyed(this.destroyRef)
-      )
-      .subscribe((tiempo) => {
-        this.tiempoPeriodo.set(tiempo);
-      });
-  }
-
-  /** Solo para edición del usuario; la hidratación usa los tiempos del API. */
-  private solicitarRecalculoTitular(): void {
-    if (this.hidratandoRubro || !this.usuarioEditoTitular()) {
-      return;
-    }
-    this.recalcularTitular$.next();
-  }
-
-  private solicitarRecalculoPeriodo(): void {
-    if (this.hidratandoRubro || !this.usuarioEditoPeriodo()) {
-      return;
-    }
-    this.recalcularPeriodo$.next();
-  }
-
-  private solicitarRecalculoAniosColegiaturas(): void {
-    if (this.hidratandoRubro) {
-      return;
-    }
-    this.recalcularAniosColegiaturas();
   }
 
   protected onGuardarTitularidad(): void {
@@ -347,7 +270,6 @@ export class RubroAntiguedadComponent implements OnInit {
     this.puntajeTitular.set(rubro.titularidad.puntaje);
     this.puntajeChange.emit(rubro.titularidad.puntaje);
     this.usuarioEditoTitular.set(false);
-    this.calculandoTitular.set(false);
   }
 
   protected onGuardarPeriodo(): void {
@@ -409,7 +331,6 @@ export class RubroAntiguedadComponent implements OnInit {
     this.periodoInmediatoId.set(rubro.periodoNivelAnterior.id);
     this.tiempoPeriodo.set(rubro.periodoNivelAnterior.tiempoTotal);
     this.usuarioEditoPeriodo.set(false);
-    this.calculandoPeriodo.set(false);
   }
 
   /** Una sección (provisionalidades o colegiaturas) guardó o eliminó un ítem en el backend. */
@@ -424,7 +345,6 @@ export class RubroAntiguedadComponent implements OnInit {
   /** Sin ficha: la lista de provisionalidades cambió solo en pantalla. */
   protected onProvisionalidadesLocales(lista: Provisionalidad[]): void {
     this.provisionalidades.set(lista);
-    this.recalcularSumaProvisionalidades();
   }
 
   /** Sin ficha: la lista de colegiaturas cambió solo en pantalla. */
@@ -552,13 +472,9 @@ export class RubroAntiguedadComponent implements OnInit {
     const { titularidad, periodoNivelAnterior } = rubro;
 
     this.hidratandoRubro = true;
-    this.detenerRecalcTitular$.next();
-    this.detenerRecalcPeriodo$.next();
     try {
       this.usuarioEditoTitular.set(false);
       this.usuarioEditoPeriodo.set(false);
-      this.calculandoTitular.set(false);
-      this.calculandoPeriodo.set(false);
 
       this.formularioTitular.patchValue(
         {
@@ -675,7 +591,6 @@ export class RubroAntiguedadComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
         this.usuarioEditoTitular.set(true);
-        this.solicitarRecalculoTitular();
       });
 
     this.actualizarPuedeGuardarTitularidad();
@@ -715,7 +630,6 @@ export class RubroAntiguedadComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
         this.usuarioEditoPeriodo.set(true);
-        this.solicitarRecalculoPeriodo();
       });
   }
 
@@ -734,111 +648,4 @@ export class RubroAntiguedadComponent implements OnInit {
     }
   }
 
-  private calcularTiempoTitular$() {
-    if (this.hidratandoRubro) {
-      return EMPTY;
-    }
-
-    const raw = this.formularioTitular.getRawValue();
-    const juramentacion = raw.fechaJuramentacion
-      ? aFechaIsoLocal(raw.fechaJuramentacion)
-      : '';
-    const valoracion = this.fechaValoracion()?.slice(0, 10) ?? '';
-
-    if (!juramentacion || !valoracion) {
-      this.calculandoTitular.set(false);
-      return of(TIEMPO_SERVICIO_CERO);
-    }
-
-    this.calculandoTitular.set(true);
-    return this.calcularTiempo
-      .ejecutarTiempoTitular({
-        fechaJuramentacion: juramentacion,
-        fechaCese: raw.fechaCese ? aFechaIsoLocal(raw.fechaCese) : null,
-        fechaReincorporacion: raw.fechaReincorporacion
-          ? aFechaIsoLocal(raw.fechaReincorporacion)
-          : null,
-        fechaValoracion: valoracion,
-      })
-      .pipe(
-        map((resultado) => (resultado.exito ? resultado.tiempo : TIEMPO_SERVICIO_CERO)),
-        finalize(() => this.calculandoTitular.set(false))
-      );
-  }
-
-  private calcularTiempoPeriodo$() {
-    if (this.hidratandoRubro) {
-      return EMPTY;
-    }
-
-    const raw = this.formularioPeriodo.getRawValue();
-    if (!raw.fechaInicio || !raw.fechaFin) {
-      this.calculandoPeriodo.set(false);
-      return of(TIEMPO_SERVICIO_CERO);
-    }
-
-    this.calculandoPeriodo.set(true);
-    return this.calcularTiempo
-      .ejecutarEntreFechas(
-        aFechaIsoLocal(raw.fechaInicio),
-        aFechaIsoLocal(raw.fechaFin)
-      )
-      .pipe(
-        map((resultado) => (resultado.exito ? resultado.tiempo : TIEMPO_SERVICIO_CERO)),
-        finalize(() => this.calculandoPeriodo.set(false))
-      );
-  }
-
-  private actualizarPuntaje(tiempo: TiempoServicio): void {
-    this.calcularPuntaje
-      .ejecutar(tiempo)
-      .pipe(take(1))
-      .subscribe((resultado) => {
-        this.puntajeTitular.set(resultado.exito ? resultado.puntaje : 0);
-      });
-  }
-
-  private recalcularSumaProvisionalidades(): void {
-    if (this.hidratandoRubro) {
-      return;
-    }
-
-    const tiempos = this.provisionalidades().map((p) => p.tiempoTotal);
-    this.calcularTiempo
-      .sumar(tiempos)
-      .pipe(take(1))
-      .subscribe((resultado) => {
-        this.sumaProvisionalidades.set(
-          resultado.exito ? resultado.tiempo : TIEMPO_SERVICIO_CERO
-        );
-      });
-  }
-
-  private recalcularAniosColegiaturas(): void {
-    if (this.hidratandoRubro) {
-      return;
-    }
-
-    const valoracion = this.fechaValoracion()?.slice(0, 10) ?? '';
-    const lista = this.colegiaturas();
-    if (!valoracion || !lista.length) {
-      return;
-    }
-
-    lista.forEach((item) => {
-      this.calcularAniosColegiatura
-        .ejecutar(item.fechaColegiatura, valoracion)
-        .pipe(take(1))
-        .subscribe((resultado) => {
-          if (!resultado.exito) {
-            return;
-          }
-          this.colegiaturas.update((actual) =>
-            actual.map((c) =>
-              c.id === item.id ? { ...c, anios: resultado.anios } : c
-            )
-          );
-        });
-    });
-  }
 }

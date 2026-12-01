@@ -23,7 +23,7 @@ import {
 
 /**
  * Rubro B, 3.er criterio: tabla de colegiaturas con su alta, edición y baja.
- * La lista la mantiene el rubro (que también recalcula los años); esta sección avisa cada cambio.
+ * La lista conserva los años calculados por el servidor; esta sección avisa cada cambio.
  */
 @Component({
   selector: 'app-seccion-colegiaturas',

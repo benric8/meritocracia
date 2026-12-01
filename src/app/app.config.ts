@@ -10,7 +10,6 @@ import localeEs from '@angular/common/locales/es';
 import { routes } from './app.routes';
 import { ALERTAS_PORT } from './domain/ports/alertas.port';
 import { DOCUMENTOS_INSTITUCIONALES_PORT } from './domain/ports/documentos-institucionales.port';
-import { ANTIGUEDAD_PORT } from './domain/ports/antiguedad.port';
 import { FECHA_VALORACION_PORT } from './domain/ports/fecha-valoracion.port';
 import { FICHA_PORT } from './domain/ports/ficha.port';
 import { FICHAS_CONSULTA_PORT } from './domain/ports/fichas-consulta.port';
@@ -37,7 +36,6 @@ import { CarpetaPersonalMeritosHttpAdapter } from './infrastructure/adapters/htt
 import { FichaHttpGradosTitulosMockAdapter } from './infrastructure/adapters/mock/ficha-http-grados-titulos-mock.adapter';
 import { MaestrosHttpGradosTitulosMockAdapter } from './infrastructure/adapters/mock/maestros-http-grados-titulos-mock.adapter';
 import { UsuariosHttpAdapter } from './infrastructure/adapters/http/usuarios-http.adapter';
-import { AntiguedadMockAdapter } from './infrastructure/adapters/mock/antiguedad-mock.adapter';
 import { JuezSigaHttpEdadMockAdapter } from './infrastructure/adapters/mock/juez-siga-http-edad-mock.adapter';
 import { AlertasSweetAlertAdapter } from './infrastructure/adapters/ui/alertas-sweetalert.adapter';
 import { AUTENTICACION_PORT } from './domain/ports/autenticacion.port';
@@ -90,7 +88,6 @@ export const appConfig: ApplicationConfig = {
     // Rubro D (AMAG): `FichaHttpGradosTitulosMockAdapter` mantiene mock solo para AMAG.
     // SIGA real (GET jueces/siga); edad aún mock.
     { provide: JUEZ_PORT, useClass: JuezSigaHttpEdadMockAdapter },
-    { provide: ANTIGUEDAD_PORT, useClass: AntiguedadMockAdapter },
     { provide: ALERTAS_PORT, useClass: AlertasSweetAlertAdapter },
     { provide: LOCALE_ID, useValue: 'es' },
     { provide: MatPaginatorIntl, useClass: MatPaginatorIntlEs },

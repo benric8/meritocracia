@@ -84,16 +84,7 @@ export class FichaAntiguedadHttp {
               mensaje: 'El servidor no devolvió el rubro de antigüedad.',
             });
           }
-          const detalle = toRubroAntiguedadDesdeDetalle(respuesta.data);
-          const puntajeOficial =
-            this.ctx.fichasEnMemoria.get(id)?.rubroAntiguedad?.titularidad.puntaje ?? 0;
-          const rubro: RubroAntiguedad = {
-            ...detalle,
-            titularidad: {
-              ...detalle.titularidad,
-              puntaje: puntajeOficial || detalle.titularidad.puntaje,
-            },
-          };
+          const rubro = toRubroAntiguedadDesdeDetalle(respuesta.data);
           // Sin titularidad no hay provisionalidades ni colegiaturas que consultar.
           if (!rubro.id) {
             return of(rubro);

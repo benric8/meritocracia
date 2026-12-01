@@ -60,10 +60,7 @@
 
         <mat-form-field appearance="outline" subscriptSizing="dynamic" class="rubro-dialog__campo">
           <mat-label>Años de colegiatura</mat-label>
-          <input matInput [value]="anios() + ' años'" readonly />
-          @if (calculando()) {
-            <mat-hint>Calculando...</mat-hint>
-          }
+          <input matInput [value]="calculoPendiente() ? 'Se calculará al guardar' : anios() + ' años'" readonly />
         </mat-form-field>
       </div>
     </div>

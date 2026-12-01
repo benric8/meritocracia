@@ -5,6 +5,7 @@ import { DetalleError } from '../../../domain/models/detalle-error.model';
 import { FichaValoracion } from '../../../domain/models/ficha-valoracion.model';
 import { TitularidadActual } from '../../../domain/models/rubro-antiguedad.model';
 import { FICHA_PORT } from '../../../domain/ports/ficha.port';
+import { validarFechasTitularidad } from '../../../domain/commons/fechas-titularidad';
 
 export type GuardarTitularidadFichaResultado =
   | { exito: true; ficha: FichaValoracion }
@@ -40,6 +41,14 @@ export class GuardarTitularidadFichaUseCase {
     if (!data.primeraEspecialidadId?.trim()) {
       return of({ exito: false, mensaje: 'Seleccione la primera especialidad.' });
     }
+
+    const errorFechas = validarFechasTitularidad({
+      fechaJuramentacion: data.fechaJuramentacion,
+      fechaValoracion: data.fechaValoracion ?? '',
+      fechaCese: data.fechaCese,
+      fechaReincorporacion: data.fechaReincorporacion,
+    });
+    if (errorFechas) return of({ exito: false, mensaje: errorFechas });
 
     return this.fichas.guardarTitularidad(id, data, idAntiguedad || null).pipe(
       map((ficha) => ({ exito: true as const, ficha })),

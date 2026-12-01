@@ -17,8 +17,6 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { debounceTime, finalize } from 'rxjs';
-import { CalcularAniosColegiaturaUseCase } from '../../../../../../../application/use-cases/meritos/calcular-anios-colegiatura.use-case';
 import { CatalogoItem } from '../../../../../../../domain/models/catalogo-item.model';
 import { Colegiatura } from '../../../../../../../domain/models/rubro-antiguedad.model';
 import {
@@ -62,7 +60,8 @@ export class FormularioColegiatura implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly dialogRef = inject(MatDialogRef<FormularioColegiatura>);
   private readonly data = inject<FormularioColegiaturaData>(MAT_DIALOG_DATA);
-  private readonly calcularAnios = inject(CalcularAniosColegiaturaUseCase);
+
+  protected readonly calculoPendiente = signal(!this.data.colegiatura);
 
   readonly guardar = output<ColegiaturaGuardada>();
 
@@ -70,7 +69,6 @@ export class FormularioColegiatura implements OnInit {
   protected readonly esEdicion = !!this.data.colegiatura;
   protected readonly esActualizacion = esIdPersistidoApi(this.data.colegiatura?.id);
   protected readonly anios = signal(this.data.colegiatura?.anios ?? 0);
-  protected readonly calculando = signal(false);
   protected readonly sinFechaValoracion = !this.data.fechaValoracion;
 
   /** Solo fechas del año actual hacia atrás (sin fechas futuras). */
@@ -95,13 +93,10 @@ export class FormularioColegiatura implements OnInit {
   });
 
   ngOnInit(): void {
-    this.formulario.controls.fechaColegiatura.valueChanges
-      .pipe(debounceTime(250), takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.recalcularAnios());
+    this.formulario.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.calculoPendiente.set(true));
 
-    if (this.data.colegiatura?.fechaColegiatura && this.data.fechaValoracion) {
-      this.recalcularAnios();
-    }
   }
 
   protected onCerrar(): void {
@@ -135,23 +130,4 @@ export class FormularioColegiatura implements OnInit {
     });
   }
 
-  private recalcularAnios(): void {
-    const fecha = this.formulario.controls.fechaColegiatura.value;
-    const valoracion = this.data.fechaValoracion;
-    if (!fecha || !valoracion) {
-      this.anios.set(0);
-      return;
-    }
-
-    this.calculando.set(true);
-    this.calcularAnios
-      .ejecutar(aFechaIsoLocal(fecha), valoracion)
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.calculando.set(false))
-      )
-      .subscribe((resultado) => {
-        this.anios.set(resultado.exito ? resultado.anios : 0);
-      });
-  }
 }

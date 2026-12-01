@@ -17,8 +17,6 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { debounceTime, finalize } from 'rxjs';
-import { CalcularTiempoServicioUseCase } from '../../../../../../../application/use-cases/meritos/calcular-tiempo-servicio.use-case';
 import { CatalogoItem } from '../../../../../../../domain/models/catalogo-item.model';
 import {
   TIEMPO_SERVICIO_CERO,
@@ -69,7 +67,8 @@ export class FormularioProvisionalidad implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly dialogRef = inject(MatDialogRef<FormularioProvisionalidad>);
   private readonly data = inject<FormularioProvisionalidadData>(MAT_DIALOG_DATA);
-  private readonly calcularTiempo = inject(CalcularTiempoServicioUseCase);
+
+  protected readonly calculoPendiente = signal(!this.data.provisionalidad);
 
   readonly guardar = output<ProvisionalidadGuardada>();
 
@@ -79,7 +78,6 @@ export class FormularioProvisionalidad implements OnInit {
   protected readonly tiempoTotal = signal<TiempoServicio>(
     this.data.provisionalidad?.tiempoTotal ?? TIEMPO_SERVICIO_CERO
   );
-  protected readonly calculando = signal(false);
 
   private readonly cargoFijoId = this.data.cargos[0]?.id ?? '';
 
@@ -130,8 +128,8 @@ export class FormularioProvisionalidad implements OnInit {
       .subscribe(() => this.actualizarErrorRango());
 
     this.formulario.valueChanges
-      .pipe(debounceTime(250), takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.recalcularTiempo());
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.calculoPendiente.set(true));
   }
 
   protected onCerrar(): void {
@@ -181,24 +179,4 @@ export class FormularioProvisionalidad implements OnInit {
     }
   }
 
-  private recalcularTiempo(): void {
-    const { fechaInicio, fechaFin } = this.formulario.getRawValue();
-    if (!fechaInicio || !fechaFin || esFechaAnterior(fechaFin, fechaInicio)) {
-      this.tiempoTotal.set(TIEMPO_SERVICIO_CERO);
-      return;
-    }
-
-    this.calculando.set(true);
-    this.calcularTiempo
-      .ejecutarEntreFechas(aFechaIsoLocal(fechaInicio), aFechaIsoLocal(fechaFin))
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.calculando.set(false))
-      )
-      .subscribe((resultado) => {
-        this.tiempoTotal.set(
-          resultado.exito ? resultado.tiempo : TIEMPO_SERVICIO_CERO
-        );
-      });
-  }
 }

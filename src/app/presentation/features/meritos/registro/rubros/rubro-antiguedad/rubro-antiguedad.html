@@ -95,11 +95,8 @@
             class="antiguedad-block__campo antiguedad-block__campo--readonly"
           >
             <mat-label>Tiempo total en cargo titular</mat-label>
-            <input matInput [value]="tiempoTitular().etiqueta" readonly />
-            @if (calculandoTitular()) {
-              <mat-hint>Calculando…</mat-hint> 
-            } 
-          </mat-form-field> 
+            <input matInput [value]="usuarioEditoTitular() || !titularGuardada() ? 'Se calculará al guardar' : tiempoTitular().etiqueta" readonly />
+          </mat-form-field>
 
           <mat-form-field appearance="outline" subscriptSizing="dynamic" class="antiguedad-block__campo">
             <mat-label>Primera especialidad</mat-label>
@@ -216,10 +213,7 @@
               class="antiguedad-block__campo antiguedad-block__campo--readonly"
             >
               <mat-label>Tiempo total del periodo</mat-label>
-              <input matInput [value]="tiempoPeriodo().etiqueta" readonly />
-              @if (calculandoPeriodo()) {
-                <mat-hint>Calculando…</mat-hint>
-              }
+              <input matInput [value]="usuarioEditoPeriodo() || !periodoGuardado() ? 'Se calculará al guardar' : tiempoPeriodo().etiqueta" readonly />
             </mat-form-field>
           </div>
 

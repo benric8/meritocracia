@@ -51,10 +51,7 @@
 
         <mat-form-field appearance="outline" subscriptSizing="dynamic" class="rubro-dialog__campo">
           <mat-label>Tiempo total (auto)</mat-label>
-          <input matInput [value]="tiempoTotal().etiqueta" readonly />
-          @if (calculando()) {
-            <mat-hint>Calculando...</mat-hint>
-          }
+          <input matInput [value]="calculoPendiente() ? 'Se calculará al guardar' : tiempoTotal().etiqueta" readonly />
         </mat-form-field>
 
         <mat-form-field appearance="outline" subscriptSizing="dynamic" class="rubro-dialog__campo">
